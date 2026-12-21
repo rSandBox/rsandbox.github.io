@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rsandbox(1): the rSandBox manual</title>
+<meta name="description" content="The rSandBox manual: commands, options, profiles and rules, the exposure guard, the result line and the record, agent harnesses, exit status and limits.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="./">r<span>Sand</span>Box</a>
+    <nav aria-label="Site">
+      <a href="./">Home</a>
+      <a href="manual.html" aria-current="page">Manual</a>
+      <a href="#exposure">Exposure guard</a>
+      <a href="https://github.com/rSandBox/rSandBox">GitHub</a>
+      <a href="https://crates.io/crates/rsandbox">crates.io</a>
+    </nav>
+  </div>
+</header>
+
+<main class="manual">
+<nav class="toc" aria-label="Contents">
+  <p>Contents</p>
+  <ol>
+    <li><a href="#name">Name</a></li>
+    <li><a href="#synopsis">Synopsis</a></li>
+    <li><a href="#description">Description</a></li>
+    <li><a href="#commands">Commands</a></li>
+    <li><a href="#grants">Grant options</a></li>
+    <li><a href="#network">Network options</a></li>
+    <li><a href="#governance">Governance options</a></li>
+    <li><a href="#reports">Limits and reports</a></li>
+    <li><a href="#posture">Posture</a></li>
+    <li><a href="#exposure">The exposure guard</a></li>
+    <li><a href="#profiles">Profiles and rules</a></li>
+    <li><a href="#result">The result line</a></li>
+    <li><a href="#record">The record</a></li>
+    <li><a href="#harnesses">Agent harnesses</a></li>
+    <li><a href="#cell">What a cell is</a></li>
+    <li><a href="#exit">Exit status</a></li>
+    <li><a href="#environment">Environment</a></li>
+    <li><a href="#files">Files</a></li>
+    <li><a href="#requirements">Requirements</a></li>
+    <li><a href="#limits">Known limits</a></li>
+    <li><a href="#examples">Examples</a></li>
+    <li><a href="#see-also">See also</a></li>
+  </ol>
+</nav>
+
+<article class="doc">
+<h1>rsandbox(1)</h1>
+<p class="sub">The rSandBox manual, for version 0.2.0. The same text as <code>rsandbox --help</code>, explained in full.</p>
+
+<h2 id="name">Name</h2>
+<p><strong>rsandbox</strong>: run programs and AI-agent tool calls in cells that the Linux kernel enforces, and govern what they may do.</p>
+
+<h2 id="synopsis">Synopsis</h2>
+<pre><code>rsandbox run     [GRANTS...] -- COMMAND [ARGS...]
+rsandbox plan    [GRANTS...] [-- COMMAND [ARGS...]]
+rsandbox doctor  [--json]
+rsandbox verify  FILE [--expect-last HASH] [--json]
+rsandbox digest  [--key FILE] [VALUE...]
+rsandbox mcp     [--at-once N] [GRANTS...]
+rsandbox hook    claude-code|codex [GRANTS...]
+rsandbox apparmor [PATH...]
+rsandbox --help
+rsandbox --version</code></pre>
+
+<h2 id="description">Description</h2>
+<p>A <strong>cell</strong> is a process tree that starts from an empty root and holds only what was granted: files read-only or writable, empty in-memory directories, environment variables, a working directory, and, by grant, the network by port or by name. The Linux kernel enforces the grants with three independent mechanisms: read-only mounts, Landlock, and a seccomp filter. rSandBox has no daemon, needs no privileges, and runs no code between the command and the kernel. A cell starts in about 3&nbsp;ms and ends when its command ends or its launcher ends.</p>
+<p>On top of the cell, rSandBox governs agents. Before a call runs it can say what the call could change (its <a href="#posture">posture</a>) and whether it could leak secrets (<a href="#exposure">exposure</a>), and <a href="#profiles">rules</a> decide whether it runs, needs a person, or is denied. After a call it writes a <a href="#result">result line</a> and, if asked, a hash-chained <a href="#record">record</a>.</p>
+
+<h2 id="commands">Commands</h2>
+<dl class="opts">
+  <dt>run <span class="arg">[GRANTS...] -- COMMAND</span></dt>
+  <dd>Build a cell from the grants and run <code>COMMAND</code> in it. Returns the command's exit code (see <a href="#exit">Exit status</a>). The <code>--</code> is required. <code>COMMAND</code> is looked up in the cell's own <code>PATH</code>, never in yours, so grant one with <code>--env PATH=...</code> or use a profile.</dd>
+  <dt>plan <span class="arg">[GRANTS...] [-- COMMAND]</span></dt>
+  <dd>Print, as one JSON object, what the cell those grants describe could change and reach, its exposure, and what its profile's rules decide. Builds nothing and runs nothing. Exits <code>0</code> when the cell would run, <code>3</code> when it would be refused, <code>1</code> when the grants cannot be read, <code>2</code> for a mistake in the options.</dd>
+  <dt>doctor <span class="arg">[--json]</span></dt>
+  <dd>Report what this kernel allows a confined process to do (user namespaces, Landlock and its ABI version, seccomp, the network grants), and how many cells this machine can hold at once: it reads every limit the kernel publishes for what a cell costs (four tasks and one namespace of each kind) and names the one that binds first. <code>--json</code> prints the same as data.</dd>
+  <dt>verify <span class="arg">FILE [--expect-last HASH] [--json]</span></dt>
+  <dd>Check that a <a href="#record">record</a> is whole: name any line that was edited, moved or removed from the middle. <code>--expect-last HASH</code> also checks that the record still ends at the line with that digest, so lines cut from the end are caught. Exits <code>0</code> whole, <code>1</code> not whole, <code>2</code> for a usage error.</dd>
+  <dt>digest <span class="arg">[--key FILE] [VALUE...]</span></dt>
+  <dd>Print the keyed digests of values you already know, so you can search a record for them. Each value gets two lines: its digest as an argument and as an environment value. With no values, reads one per line from standard input. The launcher hides its own command line while it runs.</dd>
+  <dt>mcp <span class="arg">[--at-once N] [GRANTS...]</span></dt>
+  <dd>Serve an agent harness over standard input and output as a Model Context Protocol server, with three tools: <code>run</code>, <code>plan</code> and <code>doctor</code>. The grants on this command line fix the cell; a tool call names only the command, and may only narrow the limits. <code>--at-once N</code> (1 to 64, default 4) is how many cells may run at once; it must come first. See <a href="#harnesses">Agent harnesses</a>.</dd>
+  <dt>hook <span class="arg">claude-code|codex [GRANTS...]</span></dt>
+  <dd>Answer the request a harness makes before a shell call with the same call wrapped in <code>rsandbox run</code> with these grants. A convenience, not a boundary. See <a href="#harnesses">Agent harnesses</a>.</dd>
+  <dt>apparmor <span class="arg">[PATH...]</span></dt>
+  <dd>Print the AppArmor profile that lets rSandBox build cells where only programs with a profile may create user namespaces (Ubuntu 24.04 and later): it allows <code>userns</code> and confines nothing else, attached to this binary's real path or to the paths given. A path AppArmor would read as a pattern is refused. A build with debug assertions prints none. Exits <code>2</code> on a refusal. See <a href="#requirements">Requirements</a>.</dd>
+</dl>
+
+<h2 id="grants">Grant options</h2>
+<p>Used by <code>run</code>, <code>plan</code>, <code>mcp</code> and <code>hook</code>. Every path is absolute. Nothing is granted that is not named.</p>
+<dl class="opts">
+  <dt>--ro <span class="arg">PATH</span> | --ro <span class="arg">SRC=DEST</span></dt>
+  <dd>A file or directory the cell may read, at the same path or at <code>DEST</code>.</dd>
+  <dt>--rw <span class="arg">PATH</span> | --rw <span class="arg">SRC=DEST</span></dt>
+  <dd>A file or directory the cell may also change.</dd>
+  <dt>--tmpfs <span class="arg">DIR</span></dt>
+  <dd>An empty in-memory directory (64&nbsp;MB). It can hold a grant, or hide part of one: <code>--ro "$HOME" --tmpfs "$HOME/.ssh"</code> gives the home directory with an empty <code>.ssh</code>.</dd>
+  <dt>--tmpfs-size <span class="arg">SIZE</span></dt>
+  <dd>The most each <code>--tmpfs</code> directory may hold, as <code>512M</code> or <code>2G</code>; 64&nbsp;MB without it. What a tmpfs holds is memory: with <code>--memory</code> it counts toward that limit, and without it a large size lets a cell fill the host's memory. Refused without a <code>--tmpfs</code>, and as <code>0</code>, which the kernel would take as no limit.</dd>
+  <dt>--env <span class="arg">KEY=VALUE</span></dt>
+  <dd>One environment variable. Nothing is inherited from the launcher's environment.</dd>
+  <dt>--cwd <span class="arg">DIR</span></dt>
+  <dd>Where the command starts. <code>/</code> by default.</dd>
+  <dt>--pids <span class="arg">N</span></dt>
+  <dd>The most processes and threads the command and everything it starts may run at once. Needs Linux 5.14.</dd>
+  <dt>--nodev</dt>
+  <dd>No device files at all. Without it a cell has <code>null</code>, <code>zero</code>, <code>full</code>, <code>random</code>, <code>urandom</code>, its own pseudo-terminals and <code>/dev/shm</code>.</dd>
+</dl>
+<p>Rules that keep a grant meaning one thing:</p>
+<ul>
+  <li><strong>Parents are mounted before children</strong>, whatever the order given.</li>
+  <li><strong>One path, one mount.</strong> The same path cannot be granted twice, or be both a grant and a tmpfs.</li>
+  <li><strong>Nothing is mounted through a host symlink.</strong> On merged-<code>/usr</code> systems the <code>/bin → usr/bin</code> link is kept.</li>
+  <li><strong>Read-only means read-only for everything.</strong> Files cannot be written, created, removed or renamed. Device files inside a granted directory are inert; a device works only when granted by itself (<code>--rw /dev/ttyUSB0</code>). Sockets inside a read-only grant are closed: by the kernel on Landlock ABI 9 and later, and on every kernel for well-known sockets by name (the session bus, <code>docker.sock</code>, <code>podman.sock</code>, <code>containerd.sock</code>, SSH and GPG agents, X11, Wayland, PipeWire, PulseAudio and others). A socket the cell must use is granted by itself.</li>
+</ul>
+
+<h2 id="network">Network options</h2>
+<p>Without a network grant a cell has its own network namespace with only a loopback: nothing outside is reachable, in either direction.</p>
+<h3>By port: the host's network</h3>
+<dl class="opts">
+  <dt>--net <span class="arg">[PORTS]</span></dt>
+  <dd>TCP connections to the host's network: any port, or only those listed (<code>80,443,8000-8999</code>).</dd>
+  <dt>--listen <span class="arg">PORTS</span></dt>
+  <dd>TCP ports the cell may listen on.</dd>
+  <dt>--udp</dt>
+  <dd>UDP datagrams to and from any port. Needed to resolve names with the system resolver. The kernel has no rule for UDP ports, so it is all or nothing.</dd>
+</dl>
+<p>Landlock holds the ports, and the filter closes what goes around Landlock: TCP Fast Open, raw, packet and netlink sockets, and every socket family other than Unix, IPv4, IPv6 and the kernel's cipher service. Needs Landlock ABI 6 (Linux 6.12).</p>
+<h3>By name: through the gate</h3>
+<dl class="opts">
+  <dt>--reach <span class="arg">RULE</span></dt>
+  <dd>Keep the cell in its own network and send every connection through a gate in the launcher, which checks the destination, connects, and relays the bytes. Programs find the gate in <code>HTTP_PROXY</code>, <code>HTTPS_PROXY</code> and <code>ALL_PROXY</code>, so <code>curl</code>, Python, <code>pip</code> and <code>npm</code> need no changes. The gate speaks HTTP, <code>CONNECT</code> and SOCKS5. Cannot be combined with <code>--net</code>, <code>--listen</code> or <code>--udp</code>.</dd>
+</dl>
+<table>
+  <thead><tr><th>Rule</th><th>Reaches</th></tr></thead>
+  <tbody>
+    <tr><td><code>example.com</code></td><td><code>example.com</code> and everything under it, ports 80 and 443</td></tr>
+    <tr><td><code>api.example.com:8443</code></td><td>that name and what is under it, port 8443</td></tr>
+    <tr><td><code>10.0.0.0/8:5432</code></td><td>an IPv4 range, port 5432</td></tr>
+    <tr><td><code>[2001:db8::/32]:443</code></td><td>an IPv6 range, port 443</td></tr>
+  </tbody>
+</table>
+<p>Before connecting, the gate checks that:</p>
+<ul>
+  <li>a name no rule covers is refused <strong>without</strong> being looked up, so no resolver learns what the cell asked for;</li>
+  <li>an address needs a rule for its range, and a name rule grants no address;</li>
+  <li>a granted public name that resolves to a private, loopback or metadata address is refused, unless that range is granted too;</li>
+  <li>over plain HTTP, each request's <code>Host</code> matches the place it asks for, request by request on a kept connection;</li>
+  <li>in a tunnel opened by name, a TLS hello names that same server (SNI), or the tunnel is closed before anything of it goes on, and the line says which name the hello gave (<code>tls</code>).</li>
+</ul>
+<p>What is inside the encryption is not read. Only TCP is carried. At most 256 connections per cell. With <code>--record</code>, every connection is a line: how it was asked, the name and port, the address reached, how it ended (<code>closed</code>, <code>refused</code>, <code>failed</code>, <code>cut</code> or <code>moved</code>), why, how long, and the bytes each way; never the content. A gate that cannot keep its lines ends the cell with exit 125.</p>
+
+<h2 id="governance">Governance options</h2>
+<dl class="opts">
+  <dt>--profile <span class="arg">NAME</span> | --profile <span class="arg">FILE</span></dt>
+  <dd>Start from a profile's grants and rules, and add the rest of the command line. A built-in name (<code>shell</code>, <code>build</code>, <code>workspace</code>, <code>browser</code>, <code>desktop</code>, <code>device</code>, <code>poc</code>, <code>package</code>) or a JSON file. See <a href="#profiles">Profiles and rules</a>.</dd>
+  <dt>--approve</dt>
+  <dd>A person approved what the profile, or the exposure guard, asks a person to approve. Without it such a cell is refused, nothing runs, and the exit is 3. It never lifts a rule that denies.</dd>
+  <dt>--confidential <span class="arg">PATH</span></dt>
+  <dd>Mark a host path as confidential data. It grants nothing; it tells the <a href="#exposure">exposure guard</a> which grants hold secrets. Repeat it for several paths. The path must be absolute and exist.</dd>
+</dl>
+
+<h2 id="reports">Limits and reports</h2>
+<dl class="opts">
+  <dt>--time <span class="arg">SECONDS</span></dt>
+  <dd>The longest the cell may live. At the end the command gets <code>TERM</code>, then <code>KILL</code> ten seconds later; the exit is 124.</dd>
+  <dt>--memory <span class="arg">SIZE</span></dt>
+  <dd>The most memory the cell may hold, as <code>512M</code> or <code>2G</code> (powers of 1024, at least <code>4M</code>): what its processes allocate, the files of its tmpfs and its page cache, with no swap beyond it. A cell that needs more is ended, every process of it, and its result line says <code>memory-limit</code>.</dd>
+  <dt>--cpus <span class="arg">N</span></dt>
+  <dd>The processor time the cell may use, as <code>2</code> or <code>0.5</code> processors (at least 0.01). Both limits are kept by cgroup v2 in a cgroup of the cell's own, below a scope this user's systemd delegates to the launcher, or the launcher's own cgroup where it owns it and is alone in it. Where neither can be had, a cell that asks for a limit is refused; <code>rsandbox doctor</code> says which applies. A limited cell's result line also gives <code>memory_peak</code> and <code>cpu_time_us</code>.</dd>
+  <dt>--result <span class="arg">FD</span> | --result <span class="arg">FILE</span></dt>
+  <dd>One JSON line about the cell when it ends. <code>FD</code> is a descriptor the caller opened, from 2 up; <code>FILE</code> is appended to, one write per line. See <a href="#result">The result line</a>.</dd>
+  <dt>--record <span class="arg">FILE</span></dt>
+  <dd>Keep the same line, with more, in an append-only file, chained to the line before it by its SHA-256. See <a href="#record">The record</a>.</dd>
+  <dt>--record-key <span class="arg">FILE</span></dt>
+  <dd>The key arguments and values are digested under. Your own by default, made the first time a record is asked for.</dd>
+  <dt>--send-journal</dt>
+  <dd>Also send each line to journald. Needs <code>--record</code>. Lines over 4,096 bytes are shortened to the id, outcome and digest.</dd>
+</dl>
+<p>Stopping: <code>TERM</code>, <code>INT</code>, <code>HUP</code> or <code>QUIT</code> sent to the launcher reaches the command first; a second request, or ten seconds, ends it for good. Killing the launcher ends the cell at once. Memory and CPU are not limited yet.</p>
+
+<h2 id="posture">Posture</h2>
+<p><code>rsandbox plan</code> reads the grants and says the most a cell could change:</p>
+<table>
+  <thead><tr><th>Posture</th><th>The grants</th><th>What a backup cannot undo</th></tr></thead>
+  <tbody>
+    <tr><td><code>nothing-to-undo</code></td><td>read-only grants and its own tmpfs</td><td>nothing</td></tr>
+    <tr><td><code>file-reversible</code></td><td>plus writable grants</td><td>nothing, in principle</td></tr>
+    <tr><td><code>has-residue</code></td><td>plus a socket, a device or the network</td><td>whatever those did</td></tr>
+  </tbody>
+</table>
+<p><code>plan</code> also lists the credential stores the cell could reach: <code>~/.ssh</code>, <code>~/.gnupg</code>, <code>~/.aws</code>, <code>~/.azure</code>, <code>~/.config/gcloud</code>, <code>~/.kube</code>, container registry logins, <code>~/.cargo/credentials.toml</code>, <code>~/.netrc</code>, <code>~/.config/gh</code>, agent-harness logins such as <code>~/.claude.json</code>, files named like <code>.env</code>, the session bus, container daemon sockets, and the SSH agent. It looks at names only and never reads a file.</p>
+
+<h2 id="exposure">The exposure guard</h2>
+<p>A prompt injection leaks data when one context holds <strong>private data</strong> and <strong>a way out</strong>. Agents read untrusted text all the time, so rSandBox treats those two legs as the danger, and keeps them apart. A cell is <strong>exposed</strong> when it could reach confidential data <em>and</em> holds a way out.</p>
+<p><strong>Confidential data</strong> is:</p>
+<ul>
+  <li>any path marked with <code>--confidential</code> (or in a profile's <code>confidential</code> list) that a grant reaches: the path lies under a grant and no tmpfs or deeper grant covers it there, or a grant lies inside the path; and</li>
+  <li>every credential store <code>plan</code> finds, including the sockets that act for you (the session bus, a container daemon, an SSH agent).</li>
+</ul>
+<p><strong>A way out</strong> is:</p>
+<ul>
+  <li>the network: <code>--net</code>, <code>--listen</code>, <code>--udp</code> or <code>--reach</code>; or</li>
+  <li>any socket the cell could reach: one granted by itself, one found inside a directory granted writable, or one that acts for you. Whatever listens on a socket can carry data further than the cell.</li>
+</ul>
+<div class="warn"><strong>An exposed cell does not run unless a person approves it.</strong>This holds with no profile at all, so an agent on its own never runs a cell that holds both secrets and a way out. <code>run</code> and <code>plan</code> exit 3; the MCP server refuses the call; a hook asks the person where its harness can ask (Claude Code) and refuses where it cannot (Codex). <code>--approve</code> lets it run, or a profile rule that names <code>exposure</code> decides instead.</div>
+<pre><code><span class="prompt">$ </span>mkdir -p data/customers
+<span class="prompt">$ </span>rsandbox plan --ro "$PWD/data" --confidential "$PWD/data/customers" --net 443</code></pre>
+<p>prints, among the rest, and exits 3:</p>
+<pre><code>"exposure": {
+  "confidential": ["/home/you/work/data/customers"],
+  "ways_out": ["network"],
+  "exposed": true
+},
+"verdict": "needs-a-person",
+"reason": "It could also reach what is confidential (/home/you/work/data/customers)
+           while it holds a way out (network). A cell that holds secrets and a way out
+           is how an injected prompt leaks them: give the reading and the reaching out
+           to two cells"</code></pre>
+<p>The fix it suggests is the safe design: <strong>give the reading and the reaching out to two cells.</strong> One cell reads the data with no way out and writes a result; another, with no access to the data, sends the result on.</p>
+<p>The guard is computed before the cell is built, from grants the kernel then enforces. A <code>.env</code> file at the top of a granted directory, or one level down in a writable one, counts as a credential store: move it out, or approve the cell, when that is intended. Directories of programs and libraries granted read-only, such as <code>/usr/bin</code>, are not looked through, and a cell that holds no way out is not looked at for secrets at all. <code>plan</code> reports the <code>exposure</code> object; the result line and the record say <code>exposed</code>.</p>
+
+<h2 id="profiles">Profiles and rules</h2>
+<p>A profile is a named, reviewed set of grants plus rules. <code>--profile NAME</code> picks a built-in one; <code>--profile FILE</code> reads your own JSON. Grants on the command line add to it.</p>
+<table>
+  <thead><tr><th>Profile</th><th>For</th><th>Bounds</th></tr></thead>
+  <tbody>
+    <tr><td><code>shell</code></td><td>a shell with the system's programs</td><td>256 processes</td></tr>
+    <tr><td><code>build</code></td><td>compiling and testing</td><td>1,024 processes, 1 hour</td></tr>
+    <tr><td><code>workspace</code></td><td>an agent's turn of work in a granted directory</td><td>512 processes, 10 minutes</td></tr>
+    <tr><td><code>browser</code></td><td>a headless browser, or anything that draws text</td><td>512 processes, 10 minutes</td></tr>
+    <tr><td><code>desktop</code></td><td>a program that needs a display (Xvfb inside the cell)</td><td>512 processes, 1 hour</td></tr>
+    <tr><td><code>device</code></td><td>a program that uses a device granted by name</td><td>512 processes</td></tr>
+    <tr><td><code>poc</code></td><td>a proof of concept or exploit against a lab target you may test</td><td>256 processes, 10 minutes, 2&nbsp;GiB, 2 processors</td></tr>
+    <tr><td><code>package</code></td><td>installing and running a package from a public registry</td><td>512 processes, 15 minutes, 4&nbsp;GiB, 2 processors</td></tr>
+  </tbody>
+</table>
+<p>All eight grant <code>/usr</code> and <code>/etc</code> read-only, an empty <code>/tmp</code>, a <code>PATH</code> and <code>HOME=/tmp</code>. <strong>No profile grants a home directory, a socket or a device,</strong> and only <code>package</code> reaches the network: the registries of npm, PyPI, crates.io, Go and RubyGems, through the gate. The first six ask a person before a cell with residue and before an exposed cell.</p>
+<h3 id="research">For security research</h3>
+<p><code>poc</code> and <code>package</code> treat what runs as code to distrust. An exposed cell is refused outright, and <code>--approve</code> does not lift that. Both set memory and processor limits, so they need a delegated cgroup (see <a href="#requirements">Requirements</a>).</p>
+<pre><code><span class="prompt">$ </span>rsandbox run --profile poc --ro "$PWD/poc=/poc" --cwd /poc \
+    --reach 10.0.5.20:8443 --record poc.jsonl --approve -- python3 exploit.py
+<span class="prompt">$ </span>rsandbox run --profile package --rw "$PWD=/work" --cwd /work \
+    --record pkg.jsonl -- pip download --no-deps -d /work six</code></pre>
+<p>A proof of concept reaches its target and nothing else, and needs <code>--approve</code>: a person confirms the target is theirs to test. A package reaches its registry; every other place its install scripts ask for is refused, and the record keeps each connection, with the server name its TLS hello gave. See the <a href="https://github.com/rSandBox/rSandBox/blob/main/docs/threat-model.md">threat model</a> for when a VM is needed.</p>
+<h3>A profile file</h3>
+<pre><code>{
+  "description": "Build in a workspace; nothing leaves this machine",
+  "ro": ["/usr", "/etc"],
+  "tmpfs": ["/tmp"],
+  "env": { "PATH": "/usr/bin:/bin", "HOME": "/tmp" },
+  "confidential": ["/srv/customer-data"],
+  "pids": 1024,
+  "time": 3600,
+  "memory": "4G",
+  "cpus": "2",
+  "rules": [
+    { "effect": "deny", "exposure": true,
+      "reason": "Customer data never shares a cell with the network." },
+    { "effect": "allow", "posture": ["nothing-to-undo", "file-reversible"] },
+    { "effect": "deny", "posture": ["has-residue"],
+      "reason": "Nothing leaves this machine from a build." }
+  ]
+}</code></pre>
+<table>
+  <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>description</code></td><td>what the profile is for (required)</td></tr>
+    <tr><td><code>ro</code>, <code>rw</code>, <code>tmpfs</code></td><td>absolute paths; <code>SRC=DEST</code> allowed; nothing is expanded</td></tr>
+    <tr><td><code>ro_if_there</code></td><td>granted only where the system has the directory and it is not a link into <code>/usr</code></td></tr>
+    <tr><td><code>env</code></td><td>environment variables</td></tr>
+    <tr><td><code>reach</code></td><td>gate rules, as <code>--reach</code> takes them, added to the command line's</td></tr>
+    <tr><td><code>pids</code>, <code>time</code>, <code>memory</code>, <code>cpus</code>, <code>tmpfs_size</code>, <code>nodev</code></td><td>used where the command line names none; <code>memory</code>, <code>cpus</code> and <code>tmpfs_size</code> are strings, as the options take them</td></tr>
+    <tr><td><code>confidential</code></td><td>absolute paths marked confidential, as <code>--confidential</code></td></tr>
+    <tr><td><code>rules</code></td><td>the rules below</td></tr>
+  </tbody>
+</table>
+<p>A misspelt field makes the file invalid rather than quietly granting nothing.</p>
+<h3>Rules</h3>
+<p>A rule has an <code>effect</code>: <code>allow</code>, <code>require_approval</code> or <code>deny</code>. It may narrow what it applies to by <code>posture</code> (a list), by <code>residue</code> (<code>socket</code>, <code>device</code>, <code>network</code>) and by <code>exposure</code> (<code>true</code> or <code>false</code>). A rule that denies or needs a person must give a <code>reason</code>. How a cell is judged:</p>
+<ol>
+  <li>A rule that denies, wherever it is, refuses the cell. <code>--approve</code> does not lift it.</li>
+  <li>With <code>--approve</code>, the cell runs.</li>
+  <li>An exposed cell needs a person, unless some rule of the profile names <code>exposure</code>.</li>
+  <li>A rule that needs a person refuses the cell.</li>
+  <li>Otherwise the cell runs.</li>
+</ol>
+<p>A refused cell prints one line, <code>rsandbox: refused: nothing ran.</code> followed by the posture and the reason, and exits 3.</p>
+
+<h2 id="result">The result line</h2>
+<p><code>--result FD</code> or <code>--result FILE</code> gives one JSON line per cell when it ends, without touching the command's own output.</p>
+<table>
+  <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>cell</code></td><td>the cell's id</td></tr>
+    <tr><td><code>ended</code></td><td><code>exit</code>, <code>signal</code>, <code>stopped</code>, <code>killed</code>, <code>time-limit</code>, <code>memory-limit</code> or <code>failed</code></td></tr>
+    <tr><td><code>code</code>, <code>signal</code></td><td>the exit code, or the signal that ended the command</td></tr>
+    <tr><td><code>error</code></td><td>the sentence, when the cell could not be built or was refused</td></tr>
+    <tr><td><code>build_ms</code>, <code>command_ms</code>, <code>total_ms</code></td><td>how long building, the command and the whole call took</td></tr>
+    <tr><td><code>grants</code>, <code>tmpfs</code>, <code>tmpfs_size</code>, <code>max_processes</code>, <code>devices</code>, <code>network</code>, <code>gate</code>, <code>locks</code>, <code>landlock_abi</code></td><td>the cell as it was actually built</td></tr>
+    <tr><td><code>profile</code>, <code>approved</code>, <code>posture</code>, <code>exposed</code></td><td>the governance decision and what it rested on</td></tr>
+    <tr><td><code>memory_limit</code>, <code>cpu_limit</code>, <code>memory_peak</code>, <code>cpu_time_us</code></td><td>the limits asked for (bytes, thousandths of a processor), and what a limited cell used</td></tr>
+    <tr><td><code>isolation</code>, <code>host</code></td><td>what held the command (<code>cell</code>), and the machine: <code>kernel</code>, <code>architecture</code>, the <code>hypervisor</code> (<code>kvm</code>, <code>qemu</code>, <code>vmware</code>, <code>microsoft</code>, <code>wsl</code>, <code>unknown</code> and others) or <code>container</code> it runs in where it says so, and <code>filter</code>, the SHA-256 of the system-call filter. A reader of a record judges by them how strongly each cell was held: a cell shares its host's kernel, and a hypervisor around the host is a second wall</td></tr>
+    <tr><td><code>record</code>, <code>journal</code></td><td>the record digest and journald status, when asked for</td></tr>
+  </tbody>
+</table>
+
+<h2 id="record">The record</h2>
+<p><code>--record FILE</code> keeps every cell's line in an append-only JSON Lines file. Each line carries the SHA-256 of the line before it. The launcher writes it from outside the cell, so a cell can neither read nor change it.</p>
+<p><strong>Arguments and environment values are never stored.</strong> Each is replaced by a keyed digest (HMAC-SHA-256 under a key of yours). The program name, grant paths and variable names <em>are</em> stored, because they are the policy. To find a value you already know, <code>rsandbox digest VALUE</code> prints its digest.</p>
+<p><code>rsandbox verify FILE</code> checks the chain and names any line that was edited, moved or removed from the middle. A chain cannot show that the newest lines were removed, so keep the last digest elsewhere and check with <code>--expect-last HASH</code>. The record is chained, not signed: whoever can write the file can rewrite it, and the chain shows that but does not prevent it. A killed launcher writes no line.</p>
+
+<h2 id="harnesses">Agent harnesses</h2>
+<h3>The MCP server: the boundary</h3>
+<p><code>rsandbox mcp</code> is a Model Context Protocol server on standard input and output with three tools: <code>run</code>, <code>plan</code> and <code>doctor</code>. The server's own command line fixes the cell. A tool call names a command and may only narrow the limits (a shorter <code>time</code>, a <code>cwd</code> inside the cell); nothing a model writes can widen the cell. Every cell ends when the server's input closes. The reply carries the result line and the last 64&nbsp;KiB of each output stream.</p>
+<pre><code><span class="prompt">$ </span>claude mcp add rsandbox -- rsandbox mcp --profile workspace --rw "$PWD=/work" --cwd /work
+<span class="prompt">$ </span>codex mcp add rsandbox -- rsandbox mcp --profile workspace --rw "$PWD=/work" --cwd /work
+<span class="prompt">$ </span>gemini mcp add rsandbox rsandbox mcp --profile workspace --rw "$PWD=/work" --cwd /work</code></pre>
+<div class="note"><strong>To make the cell the only way to run commands, deny the harness's own shell tool</strong> and give it this server. Any MCP client works the same way.</div>
+<h3>The hooks: a convenience</h3>
+<p><code>rsandbox hook claude-code</code> and <code>rsandbox hook codex</code> rewrite each shell call so it runs inside <code>rsandbox run</code> with the hook's grants. If a hook fails to run, the command runs unconfined, as both vendors document. Use the MCP server where that matters. For Claude Code, in <code>.claude/settings.json</code>:</p>
+<pre><code>{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash",
+        "hooks": [ { "type": "command",
+                     "command": "rsandbox hook claude-code --ro /usr --ro /etc --tmpfs /tmp --env PATH=/usr/bin:/bin",
+                     "onFailure": "block" } ] }
+    ]
+  }
+}</code></pre>
+<p>A rule that needs a person is put to the person where the harness can ask (Claude Code), and refuses the call where it cannot (Codex) unless the hook was started with <code>--approve</code>. Details for each harness, with the vendor page and the date it was checked, are in <a href="https://github.com/rSandBox/rSandBox/blob/main/docs/integrations.md">docs/integrations.md</a>.</p>
+
+<h2 id="cell">What a cell is</h2>
+<ul>
+  <li><strong>An empty root with the grants mounted in it</strong>, plus its own <code>/proc</code> and a small <code>/dev</code>.</li>
+  <li><strong>Its own namespaces:</strong> user, mount, PID, network, IPC and UTS. It cannot see the host's processes, and has no controlling terminal.</li>
+  <li><strong>Locked:</strong> read-only mounts, Landlock rules for exactly the granted rights, and a seccomp filter. All three are irreversible and inherited by every process the command starts.</li>
+  <li><strong>Ended with its launcher.</strong> When the command ends, the launcher is killed, or <code>--time</code> runs out, everything in the cell ends.</li>
+  <li><strong>Not a VM.</strong> The cell shares the host's kernel: it stops scope mistakes and records what happened, but not an exploit of the kernel. Run code that may carry one inside a VM, with rSandBox in it; the <a href="https://github.com/rSandBox/rSandBox/blob/main/docs/threat-model.md">threat model</a> says when.</li>
+  <li><strong>Identified.</strong> Each cell has a 256-bit random id: its hostname, <code>RSANDBOX_CELL</code> in its environment, and the <code>cell</code> field of every line about it.</li>
+  <li><strong>Private.</strong> Once the options are read, the launcher overwrites its own command line, so <code>ps</code> shows only <code>rsandbox run</code>.</li>
+</ul>
+
+<h2 id="exit">Exit status</h2>
+<p>For <code>rsandbox run</code>:</p>
+<table>
+  <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>the command's own</td><td>it ran and ended</td></tr>
+    <tr><td><code>124</code></td><td>the time limit ended it</td></tr>
+    <tr><td><code>125</code></td><td>the cell could not be built, or its gate failed; the reason is on standard error</td></tr>
+    <tr><td><code>127</code></td><td>the command could not start</td></tr>
+    <tr><td><code>128 + n</code></td><td>the command was killed by signal <code>n</code></td></tr>
+    <tr><td><code>3</code></td><td>a profile rule or the exposure guard refused it, or it needs <code>--approve</code>; nothing ran</td></tr>
+    <tr><td><code>2</code></td><td>a mistake in the options</td></tr>
+  </tbody>
+</table>
+<p><code>rsandbox plan</code>: <code>0</code> would run, <code>3</code> would be refused, <code>1</code> the grants cannot be read, <code>2</code> a mistake in the options. <code>rsandbox verify</code>: <code>0</code> whole, <code>1</code> not whole, <code>2</code> usage error.</p>
+
+<h2 id="environment">Environment</h2>
+<dl class="opts">
+  <dt>RSANDBOX_CELL</dt>
+  <dd>Set inside every cell to the cell's id.</dd>
+  <dt>HTTP_PROXY, HTTPS_PROXY, ALL_PROXY, NO_PROXY</dt>
+  <dd>Set inside a cell with <code>--reach</code>, pointing at the gate.</dd>
+  <dt>HOME, SSH_AUTH_SOCK, XDG_RUNTIME_DIR</dt>
+  <dd>Read from the launcher's environment to find the credential stores and sockets a cell's grants could reach. They are not passed to the cell.</dd>
+  <dt>XDG_STATE_HOME</dt>
+  <dd>Where the record key is kept, when set to an absolute path.</dd>
+</dl>
+
+<h2 id="files">Files</h2>
+<dl class="opts">
+  <dt>$XDG_STATE_HOME/rsandbox/key, or ~/.local/state/rsandbox/key</dt>
+  <dd>The key arguments and environment values are digested under in a record. Made on first use, mode 0600. <code>--record-key</code> names another.</dd>
+</dl>
+<p>The built-in profiles are compiled into the binary. rSandBox reads no configuration file of its own and sends nothing anywhere: there is no telemetry.</p>
+
+<h2 id="requirements">Requirements</h2>
+<ul>
+  <li>Linux with <strong>unprivileged user namespaces</strong>. Root is not needed and should not be used: a cell started by root would be root on its grants.</li>
+  <li><strong>Landlock</strong> (Linux 5.13+) for the second lock; without it the cell has one lock and says so. <code>--pids</code> needs 5.14. Network grants and <code>--reach</code> need Landlock ABI 6 (Linux 6.12).</li>
+  <li><strong>Ubuntu 24.04 and later</strong> restrict user namespaces to programs with an AppArmor profile. <code>rsandbox doctor</code> detects this. rSandBox prints its own profile, which allows it user namespaces and confines nothing else: <code>rsandbox apparmor | sudo tee /etc/apparmor.d/rsandbox</code>, then <code>sudo apparmor_parser -r /etc/apparmor.d/rsandbox</code>. It attaches to the binary's real path; print it again after moving the binary. The command a cell runs gets none of the namespace's capabilities.</li>
+  <li><strong>For <code>--memory</code> and <code>--cpus</code></strong>, cgroup v2 and a systemd user manager that is delegated the memory and cpu controllers (<code>rsandbox doctor</code> says whether it is; older systemd delegates cpu only with a drop-in, as for rootless Podman), or a cgroup this user owns and the launcher is alone in.</li>
+  <li><strong>Inside Docker</strong>, <code>/proc</code> must not be masked (<code>--security-opt systempaths=unconfined</code>); <code>doctor</code> says so.</li>
+</ul>
+
+<h2 id="limits">Known limits</h2>
+<ul>
+  <li><strong>The kernel is shared.</strong> A kernel exploit is outside what a cell can stop. A microVM tier for high-risk calls is planned.</li>
+  <li><strong>Memory and processor limits need a delegated cgroup.</strong> Without a systemd user manager or a cgroup this user owns, a cell that asks for <code>--memory</code> or <code>--cpus</code> is refused, and one that asks for neither can use all of the host's memory.</li>
+  <li><strong>The seccomp filter refuses a list of calls</strong> and allows the rest. A deny-by-default filter is planned.</li>
+  <li><strong>A port grant is a port, not an address:</strong> <code>--net 5432</code> reaches that port on loopback and everywhere else. Use <code>--reach</code> for destinations.</li>
+  <li><strong><code>--listen</code> is exact only for sockets that were bound;</strong> an unbound socket can still listen on a port the kernel picks.</li>
+  <li><strong>A cell sharing the network can read <code>/proc/net</code></strong>, the host's socket table.</li>
+  <li><strong>Through the gate, what is inside TLS is not read.</strong> A tunnel opened by name must name that server in its TLS hello, but a request inside the encryption may still ask a shared server for another name it serves (domain fronting), and a tunnel opened to a granted address may name any server. Only TCP is carried (no QUIC).</li>
+  <li><strong>The exposure guard reads grants, not data flows, one cell at a time.</strong> It does not follow data written by one cell and read by a later one. A socket deeper in a writable directory than <code>plan</code> looks, or one that appears after the cell starts, is not counted. Covert channels are out of scope.</li>
+  <li><strong><code>plan</code> looks, it does not prove:</strong> a credential stored under an unknown name, or deeper than it looks, is not found.</li>
+  <li><strong>The record is chained, not signed.</strong></li>
+  <li><strong>Hooks are not a boundary;</strong> the MCP server is.</li>
+  <li><strong>The standard streams are passed as they are:</strong> if the launcher runs on a terminal, the command can write to it.</li>
+  <li><strong>Tested on two kernels</strong> (6.18 and 7.0), both x86-64 in virtual machines. Other kernels and architectures are compiled for, not run. No independent audit has been done.</li>
+</ul>
+
+<h2 id="examples">Examples</h2>
+<p>Run a project's tests with only the project writable:</p>
+<pre><code><span class="prompt">$ </span>rsandbox run --profile build --rw "$PWD=/work" --cwd /work -- make test</code></pre>
+<p>Ask first, then run, what an agent proposes:</p>
+<pre><code><span class="prompt">$ </span>rsandbox plan --profile workspace --rw "$PWD=/work" -- npm test
+<span class="prompt">$ </span>rsandbox run  --profile workspace --rw "$PWD=/work" --cwd /work -- npm test</code></pre>
+<p>Let a cell download from one package registry and nowhere else. Every built-in profile asks a person before a cell reaches the network, so the person who typed this approves it with <code>--approve</code>:</p>
+<pre><code><span class="prompt">$ </span>rsandbox run --profile build --rw "$PWD=/work" --cwd /work --approve \
+    --reach pypi.org --reach files.pythonhosted.org \
+    -- python3 -m pip download --no-deps --dest /work/dl six==1.17.0</code></pre>
+<p>Without <code>--approve</code> the same line prints one sentence that starts <code>rsandbox: refused: nothing ran.</code> and exits 3.</p>
+<p>Keep customer data and the network in different cells. The first cell reads the data with no way out and writes a summary; the second has no access to the data and sends the summary on:</p>
+<pre><code><span class="prompt">$ </span>rsandbox run --profile shell --ro /srv/customers=/data --rw "$PWD/out=/out" \
+    --confidential /srv/customers -- sh -c 'wc -l /data/* &gt; /out/report'
+<span class="prompt">$ </span>rsandbox run --profile shell --ro "$PWD/out=/out" --reach api.example.com --approve \
+    -- curl -sS --data-binary @/out/report https://api.example.com/reports</code></pre>
+<p>One cell that tried both would be refused by the exposure guard, and the reason would say to split it like this.</p>
+<p>Keep a record, and check it later:</p>
+<pre><code><span class="prompt">$ </span>rsandbox run --profile shell --record ~/agent.jsonl -- ls /usr
+<span class="prompt">$ </span>rsandbox verify ~/agent.jsonl</code></pre>
+
+<h2 id="see-also">See also</h2>
+<ul>
+  <li><a href="https://github.com/rSandBox/rSandBox">The repository</a> and its <a href="https://github.com/rSandBox/rSandBox/blob/main/README.md">README</a></li>
+  <li><a href="https://github.com/rSandBox/rSandBox/blob/main/CHANGELOG.md">Changelog</a>, <a href="https://github.com/rSandBox/rSandBox/blob/main/SECURITY.md">security policy</a>, <a href="https://github.com/rSandBox/rSandBox/blob/main/docs/threat-model.md">threat model</a></li>
+  <li><a href="https://github.com/rSandBox/rSandBox/blob/main/docs/architecture.md">Architecture</a>, <a href="https://github.com/rSandBox/rSandBox/blob/main/docs/agents.md">governing agents</a>, <a href="https://github.com/rSandBox/rSandBox/blob/main/docs/direction.md">direction</a></li>
+  <li><a href="https://github.com/rSandBox/rSandBox/blob/main/docs/nist-alignment.md">NIST alignment</a> (SP 800-53, SP 800-218, the AI RMF and its Generative AI Profile)</li>
+  <li><code>landlock(7)</code>, <code>seccomp(2)</code>, <code>user_namespaces(7)</code>, <code>namespaces(7)</code></li>
+</ul>
+</article>
+</main>
+
+<footer>
+  <div class="bar">
+    <span>rSandBox 0.2.0 · AGPL-3.0-or-later · for Linux only</span>
+    <span><a href="./">Home</a> · <a href="https://github.com/rSandBox/rSandBox">Source</a> · <a href="https://github.com/rSandBox/rSandBox/security/advisories/new">Report a vulnerability</a></span>
+  </div>
+</footer>
+</body>
+</html>

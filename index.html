@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rSandBox, the Research SandBox: kernel-enforced cells for AI agents and security research</title>
+<meta name="description" content="rSandBox, the Research SandBox, runs AI agents, proofs of concept and untrusted packages in cells the Linux kernel enforces: no daemon, no image, no virtual machine, about 3 ms to start. Scope outside the model, evidence outside the agent.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="./">r<span>Sand</span>Box</a>
+    <nav aria-label="Site">
+      <a href="./" aria-current="page">Home</a>
+      <a href="manual.html">Manual</a>
+      <a href="manual.html#research">Security research</a>
+      <a href="manual.html#exposure">Exposure guard</a>
+      <a href="https://github.com/rSandBox/rSandBox">GitHub</a>
+      <a href="https://crates.io/crates/rsandbox">crates.io</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="kicker">Version 0.2.0 · Linux · Rust · AGPL-3.0-or-later</div>
+    <h1>The Research SandBox: run AI agents, proofs of concept and packages inside cells the Linux kernel enforces.</h1>
+    <p class="lead">A cell holds only what you grant it: files, a working directory, the network by port or by name. No daemon, no container image, no virtual machine. A cell starts in about 3&nbsp;ms. Before a call runs, rSandBox says what it could change and whether it could leak secrets, and it refuses the dangerous ones unless a person approves. Every cell and every connection goes into a record a reviewer can check: scope outside the model, evidence outside the agent.</p>
+    <div class="actions">
+      <a class="button primary" href="manual.html">Read the manual</a>
+      <a class="button" href="#install">Install</a>
+      <a class="button" href="https://github.com/rSandBox/rSandBox">Source on GitHub</a>
+    </div>
+  </section>
+
+  <div class="grid">
+    <div class="card"><h3>Contained by default</h3><p>An empty root plus your grants. No network unless granted. Nothing inherited but the standard streams. Its own PID, mount, network, IPC and UTS namespaces.</p></div>
+    <div class="card"><h3>Two locks and a filter</h3><p>Read-only mounts <em>and</em> Landlock enforce every grant, so a bug in one still leaves the other. A seccomp filter refuses mount, new namespaces, <code>io_uring</code>, <code>bpf</code> and more.</p></div>
+    <div class="card"><h3>Stops secret leaks</h3><p>The exposure guard refuses any cell that could reach confidential data while it holds a way out, the setup a prompt injection needs to leak a secret.</p></div>
+    <div class="card"><h3>Accountable</h3><p>A JSON result line for every cell, and a hash-chained record that stores arguments only as keyed digests. <code>rsandbox verify</code> names any line that was changed.</p></div>
+    <div class="card"><h3>Every harness</h3><p>An MCP server for Claude Code, Codex, Gemini CLI and any MCP client, plus hooks for Claude Code and Codex, plus a plain command line.</p></div>
+    <div class="card"><h3>Made for security research</h3><p>A <code>poc</code> profile for proofs of concept against a lab target, a <code>package</code> profile that shows every host an install script tried to reach, and a gate that checks a TLS tunnel goes to the server it was granted for.</p></div>
+    <div class="card"><h3>Honest about its limits</h3><p>A cell shares the host's kernel. The <a href="https://github.com/rSandBox/rSandBox/blob/main/docs/threat-model.md">threat model</a> says what it holds against and when to run it inside a VM, and every record line names the kernel, hypervisor and filter that held the cell.</p></div>
+    <div class="card"><h3>One static binary</h3><p>Rust, unprivileged, no daemon. Four direct dependencies. Every input reader fuzzed. Compiles for 35 Linux targets.</p></div>
+  </div>
+
+  <section class="band" id="install">
+    <h2>Install</h2>
+    <div class="text">
+      <p>From crates.io (needs Rust stable):</p>
+<pre><code><span class="prompt">$ </span>cargo install --locked rsandbox
+<span class="prompt">$ </span>rsandbox doctor        <span class="out"># what this kernel allows, and how many cells fit</span></code></pre>
+      <p>Or download the static x86-64 binary from the <a href="https://github.com/rSandBox/rSandBox/releases">releases page</a>. Every release is built from its tag by the release workflow, and GitHub attests it, so you can check where it came from:</p>
+<pre><code><span class="prompt">$ </span>gh attestation verify rsandbox-0.2.0-x86_64-unknown-linux-musl.tar.gz -R rSandBox/rSandBox</code></pre>
+      <p>You need Linux with unprivileged user namespaces. Landlock (Linux 5.13+) adds the second lock; the network grants need Linux 6.12. Root is not needed and should not be used. The <a href="manual.html#requirements">requirements</a> section covers Ubuntu 24.04 and Docker.</p>
+      <div class="note"><strong>Upgrading from 0.1.x?</strong>0.1.0 and 0.1.1 are superseded, and 0.1.1 is yanked on crates.io. One behaviour changed on purpose: a cell that could reach secrets and also has a way out is now refused unless a person approves it. Run your command lines through <code>rsandbox plan</code> first. See the <a href="https://github.com/rSandBox/rSandBox/blob/main/CHANGELOG.md">changelog</a>.</div>
+    </div>
+  </section>
+
+  <section class="band">
+    <h2>Quick start</h2>
+    <div class="text">
+<pre><code><span class="prompt">$ </span>mkdir -p work &amp;&amp; cd work
+<span class="prompt">$ </span>rsandbox run --ro /usr --ro /etc --ro /bin --tmpfs /tmp \
+    --rw "$PWD=/work" --cwd /work --env PATH=/usr/bin:/bin --env HOME=/tmp \
+    -- sh -c 'pwd; test -e /home &amp;&amp; echo "host home visible" || echo "no host home"'
+<span class="out">/work
+no host home</span></code></pre>
+      <p>The command ran as you, on the same kernel, and saw only what was granted. What it wrote to <code>/work</code> stays in <code>work/</code>; everything else it made is gone when the cell ends.</p>
+      <p>With a profile, one line is enough for an agent's turn of work:</p>
+<pre><code><span class="prompt">$ </span>rsandbox run --profile workspace --rw "$PWD=/work" --cwd /work -- make test</code></pre>
+    </div>
+  </section>
+
+  <section class="band">
+    <h2>Four questions about every tool call</h2>
+    <div class="text">
+      <ol>
+        <li><strong>What could it change?</strong> <code>rsandbox plan</code> reads the grants and says <code>nothing-to-undo</code>, <code>file-reversible</code> or <code>has-residue</code>, without building anything.</li>
+        <li><strong>Could it leak secrets?</strong> The <a href="manual.html#exposure">exposure guard</a> refuses a cell that could reach confidential data while holding the network or a socket.</li>
+        <li><strong>May it run without a person?</strong> <a href="manual.html#profiles">Profiles and rules</a> allow, ask for a person (exit 3 unless <code>--approve</code>), or deny.</li>
+        <li><strong>What happened?</strong> A <a href="manual.html#result">result line</a> and a tamper-evident <a href="manual.html#record">record</a>.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band">
+    <h2>Honest limits</h2>
+    <div class="text">
+      <p>rSandBox is a working prototype and has not been independently audited. The kernel is shared, so a kernel exploit escapes any cell. There are no memory or CPU limits yet, and the seccomp filter is a deny list. It has been tested on two kernels, both x86-64 in virtual machines. The full list is in the manual under <a href="manual.html#limits">Known limits</a>. Report anything exploitable privately through <a href="https://github.com/rSandBox/rSandBox/security/advisories/new">GitHub's advisory form</a>.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="bar">
+    <span>rSandBox 0.2.0 · AGPL-3.0-or-later · for Linux only</span>
+    <span><a href="manual.html">Manual</a> · <a href="https://github.com/rSandBox/rSandBox">Source</a> · <a href="https://github.com/rSandBox/rSandBox/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/rSandBox/rSandBox/blob/main/docs/nist-alignment.md">NIST alignment</a></span>
+  </div>
+</footer>
+</body>
+</html>

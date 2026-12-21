@@ -1,0 +1,144 @@
+/* rSandBox manual. No build step, no scripts, no fonts fetched from anywhere. */
+:root {
+  --bg: #fbfbf9;
+  --fg: #1d1f21;
+  --muted: #5b6166;
+  --rule: #e3e3de;
+  --panel: #f2f2ee;
+  --code-bg: #f0f0ea;
+  --accent: #b8430f;
+  --accent-soft: #fbe9df;
+  --link: #9a3a0c;
+  --ok: #1f6f43;
+  --warn: #8a5a00;
+  --max: 74rem;
+  --text: 44rem;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15171a;
+    --fg: #e6e6e3;
+    --muted: #a1a7ad;
+    --rule: #2c3035;
+    --panel: #1c1f23;
+    --code-bg: #1f2327;
+    --accent: #f08a4b;
+    --accent-soft: #3a2418;
+    --link: #f5a06c;
+    --ok: #6ccf98;
+    --warn: #e7b85a;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 4.5rem; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 17px/1.6 var(--sans);
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--link); text-underline-offset: 0.15em; }
+a:hover { text-decoration-thickness: 2px; }
+code, pre, kbd { font-family: var(--mono); font-size: 0.88em; }
+code { background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+pre {
+  background: var(--code-bg);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 0.9rem 1.1rem;
+  overflow-x: auto;
+  line-height: 1.5;
+}
+pre code { background: none; padding: 0; font-size: 0.86rem; }
+.prompt { color: var(--muted); user-select: none; }
+.out { color: var(--muted); }
+
+header.top {
+  position: sticky; top: 0; z-index: 10;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--rule);
+}
+header.top .bar {
+  max-width: var(--max); margin: 0 auto; padding: 0.7rem 1.25rem;
+  display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;
+}
+.brand { font-weight: 700; color: var(--fg); text-decoration: none; letter-spacing: -0.01em; }
+.brand span { color: var(--accent); }
+header.top nav { display: flex; gap: 1.1rem; flex-wrap: wrap; font-size: 0.95rem; }
+header.top nav a { color: var(--muted); text-decoration: none; }
+header.top nav a:hover, header.top nav a[aria-current="page"] { color: var(--fg); }
+
+main { max-width: var(--max); margin: 0 auto; padding: 0 1.25rem 4rem; }
+
+/* Landing */
+.hero { padding: 4rem 0 2.5rem; max-width: 52rem; }
+.hero .kicker { color: var(--accent); font-weight: 600; font-size: 0.9rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.hero h1 { font-size: clamp(2rem, 4.5vw, 3.1rem); line-height: 1.12; letter-spacing: -0.02em; margin: 0.4rem 0 1rem; }
+.hero p.lead { font-size: 1.2rem; color: var(--muted); margin: 0 0 1.6rem; }
+.actions { display: flex; gap: 0.8rem; flex-wrap: wrap; }
+.button {
+  display: inline-block; padding: 0.6rem 1.1rem; border-radius: 8px;
+  text-decoration: none; font-weight: 600; border: 1px solid var(--rule); color: var(--fg);
+}
+.button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) { .button.primary { color: #1a0d05; } }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1.5rem 0 2.5rem; }
+.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 1.1rem 1.2rem; }
+.card h3 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+.card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+
+section.band { padding: 1.5rem 0; border-top: 1px solid var(--rule); }
+section.band > h2 { font-size: 1.5rem; letter-spacing: -0.01em; }
+.text { max-width: var(--text); }
+
+/* Manual */
+.manual { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 2.5rem; padding-top: 2rem; }
+.toc { position: sticky; top: 4.5rem; align-self: start; max-height: calc(100vh - 5.5rem); overflow-y: auto; font-size: 0.9rem; }
+.toc p { margin: 0 0 0.5rem; font-weight: 600; color: var(--muted); text-transform: uppercase; font-size: 0.78rem; letter-spacing: 0.05em; }
+.toc ol { list-style: none; margin: 0; padding: 0; }
+.toc li { margin: 0.15rem 0; }
+.toc a { color: var(--muted); text-decoration: none; display: block; padding: 0.12rem 0.5rem; border-left: 2px solid transparent; }
+.toc a:hover { color: var(--fg); border-left-color: var(--accent); }
+.toc ol ol { padding-left: 0.7rem; }
+.doc { max-width: 50rem; }
+.doc h1 { font-size: 2.1rem; letter-spacing: -0.02em; margin: 0 0 0.3rem; }
+.doc .sub { color: var(--muted); margin: 0 0 2rem; }
+.doc h2 {
+  font-size: 1.05rem; text-transform: uppercase; letter-spacing: 0.06em;
+  border-bottom: 1px solid var(--rule); padding-bottom: 0.3rem; margin-top: 2.8rem;
+}
+.doc h3 { font-size: 1.1rem; margin-top: 1.8rem; }
+.doc h3 code { font-size: 0.95em; }
+
+dl.opts { margin: 1rem 0; }
+dl.opts dt { font-family: var(--mono); font-size: 0.9rem; font-weight: 600; margin-top: 0.9rem; }
+dl.opts dt .arg { font-style: italic; font-weight: 400; color: var(--muted); }
+dl.opts dd { margin: 0.2rem 0 0 1.6rem; }
+
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: 0.95rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--rule); }
+th { font-weight: 600; background: var(--panel); }
+td code { white-space: nowrap; }
+
+.note, .warn { border-radius: 8px; padding: 0.8rem 1rem; margin: 1.2rem 0; border: 1px solid var(--rule); }
+.note { background: var(--panel); }
+.warn { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, var(--rule)); }
+.note strong:first-child, .warn strong:first-child { display: block; margin-bottom: 0.2rem; }
+
+footer { border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.9rem; }
+footer .bar { max-width: var(--max); margin: 0 auto; padding: 1.5rem 1.25rem; display: flex; gap: 1.5rem; flex-wrap: wrap; justify-content: space-between; }
+
+@media (max-width: 860px) {
+  .manual { grid-template-columns: 1fr; }
+  .toc { position: static; max-height: none; border: 1px solid var(--rule); border-radius: 10px; padding: 0.8rem; }
+}
+@media print {
+  header.top, .toc, footer { display: none; }
+  .manual { display: block; }
+  body { background: #fff; color: #000; }
+}
