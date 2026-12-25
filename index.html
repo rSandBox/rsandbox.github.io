@@ -24,7 +24,7 @@
 
 <main>
   <section class="hero">
-    <div class="kicker">Version 0.2.0 · Linux · Rust · AGPL-3.0-or-later</div>
+    <div class="kicker">Version 0.2.1 · Linux · Rust · AGPL-3.0-or-later</div>
     <h1>The Research SandBox: run AI agents, proofs of concept and packages inside cells the Linux kernel enforces.</h1>
     <p class="lead">A cell holds only what you grant it: files, a working directory, the network by port or by name. No daemon, no container image, no virtual machine. A cell starts in about 3&nbsp;ms. Before a call runs, rSandBox says what it could change and whether it could leak secrets, and it refuses the dangerous ones unless a person approves. Every cell and every connection goes into a record a reviewer can check: scope outside the model, evidence outside the agent.</p>
     <div class="actions">
@@ -52,8 +52,9 @@
 <pre><code><span class="prompt">$ </span>cargo install --locked rsandbox
 <span class="prompt">$ </span>rsandbox doctor        <span class="out"># what this kernel allows, and how many cells fit</span></code></pre>
       <p>Or download the static x86-64 binary from the <a href="https://github.com/rSandBox/rSandBox/releases">releases page</a>. Every release is built from its tag by the release workflow, and GitHub attests it, so you can check where it came from:</p>
-<pre><code><span class="prompt">$ </span>gh attestation verify rsandbox-0.2.0-x86_64-unknown-linux-musl.tar.gz -R rSandBox/rSandBox</code></pre>
+<pre><code><span class="prompt">$ </span>gh attestation verify rsandbox-0.2.1-x86_64-unknown-linux-musl.tar.gz -R rSandBox/rSandBox</code></pre>
       <p>You need Linux with unprivileged user namespaces. Landlock (Linux 5.13+) adds the second lock; the network grants need Linux 6.12. Root is not needed and should not be used. The <a href="manual.html#requirements">requirements</a> section covers Ubuntu 24.04 and Docker.</p>
+      <div class="note"><strong>On 0.2.0?</strong>Upgrade: 0.2.1 fixes bugs that let a cell reach or do more than it was granted. See the <a href="https://github.com/rSandBox/rSandBox/blob/main/CHANGELOG.md">changelog</a>.</div>
       <div class="note"><strong>Upgrading from 0.1.x?</strong>0.1.0 and 0.1.1 are superseded, and 0.1.1 is yanked on crates.io. One behaviour changed on purpose: a cell that could reach secrets and also has a way out is now refused unless a person approves it. Run your command lines through <code>rsandbox plan</code> first. See the <a href="https://github.com/rSandBox/rSandBox/blob/main/CHANGELOG.md">changelog</a>.</div>
     </div>
   </section>
@@ -88,14 +89,14 @@ no host home</span></code></pre>
   <section class="band">
     <h2>Honest limits</h2>
     <div class="text">
-      <p>rSandBox is a working prototype and has not been independently audited. The kernel is shared, so a kernel exploit escapes any cell. There are no memory or CPU limits yet, and the seccomp filter is a deny list. It has been tested on two kernels, both x86-64 in virtual machines. The full list is in the manual under <a href="manual.html#limits">Known limits</a>. Report anything exploitable privately through <a href="https://github.com/rSandBox/rSandBox/security/advisories/new">GitHub's advisory form</a>.</p>
+      <p>rSandBox is a working prototype and has not been independently audited. The kernel is shared, so a kernel exploit escapes any cell. Memory and CPU are limited only where a cell asks for it, and the seccomp filter is a deny list. It has been tested on two kernels, both x86-64 in virtual machines. The full list is in the manual under <a href="manual.html#limits">Known limits</a>. Report anything exploitable privately through <a href="https://github.com/rSandBox/rSandBox/security/advisories/new">GitHub's advisory form</a>.</p>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="bar">
-    <span>rSandBox 0.2.0 · AGPL-3.0-or-later · for Linux only</span>
+    <span>rSandBox 0.2.1 · AGPL-3.0-or-later · for Linux only</span>
     <span><a href="manual.html">Manual</a> · <a href="https://github.com/rSandBox/rSandBox">Source</a> · <a href="https://github.com/rSandBox/rSandBox/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/rSandBox/rSandBox/blob/main/docs/nist-alignment.md">NIST alignment</a></span>
   </div>
 </footer>

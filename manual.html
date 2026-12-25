@@ -53,7 +53,7 @@
 
 <article class="doc">
 <h1>rsandbox(1)</h1>
-<p class="sub">The rSandBox manual, for version 0.2.0. The same text as <code>rsandbox --help</code>, explained in full.</p>
+<p class="sub">The rSandBox manual, for version 0.2.1. The same text as <code>rsandbox --help</code>, explained in full.</p>
 
 <h2 id="name">Name</h2>
 <p><strong>rsandbox</strong>: run programs and AI-agent tool calls in cells that the Linux kernel enforces, and govern what they may do.</p>
@@ -145,7 +145,7 @@ rsandbox --version</code></pre>
     <tr><td><code>example.com</code></td><td><code>example.com</code> and everything under it, ports 80 and 443</td></tr>
     <tr><td><code>api.example.com:8443</code></td><td>that name and what is under it, port 8443</td></tr>
     <tr><td><code>10.0.0.0/8:5432</code></td><td>an IPv4 range, port 5432</td></tr>
-    <tr><td><code>[2001:db8::/32]:443</code></td><td>an IPv6 range, port 443</td></tr>
+    <tr><td><code>[2001:db8::/32]:443</code></td><td>an IPv6 range, port 443; an IPv4 address written as IPv6 (<code>::ffff:10.0.0.1</code>) needs a rule of its own</td></tr>
   </tbody>
 </table>
 <p>Before connecting, the gate checks that:</p>
@@ -156,7 +156,7 @@ rsandbox --version</code></pre>
   <li>over plain HTTP, each request's <code>Host</code> matches the place it asks for, request by request on a kept connection;</li>
   <li>in a tunnel opened by name, a TLS hello names that same server (SNI), or the tunnel is closed before anything of it goes on, and the line says which name the hello gave (<code>tls</code>).</li>
 </ul>
-<p>What is inside the encryption is not read. Only TCP is carried. At most 256 connections per cell. With <code>--record</code>, every connection is a line: how it was asked, the name and port, the address reached, how it ended (<code>closed</code>, <code>refused</code>, <code>failed</code>, <code>cut</code> or <code>moved</code>), why, how long, and the bytes each way; never the content. A gate that cannot keep its lines ends the cell with exit 125.</p>
+<p>What is inside the encryption is not read. Only TCP is carried. At most 256 connections per cell. With <code>--record</code>, every connection is a line: how it was asked, the name and port, the address reached, how it ended (<code>closed</code>, <code>refused</code>, <code>failed</code>, <code>cut</code> or <code>moved</code>; <code>cut</code> is a connection still in use when the cell was stopped or ended), why, how long, and the bytes each way; never the content. A gate that cannot keep its lines ends the cell with exit 125.</p>
 
 <h2 id="governance">Governance options</h2>
 <dl class="opts">
@@ -185,7 +185,7 @@ rsandbox --version</code></pre>
   <dt>--send-journal</dt>
   <dd>Also send each line to journald. Needs <code>--record</code>. Lines over 4,096 bytes are shortened to the id, outcome and digest.</dd>
 </dl>
-<p>Stopping: <code>TERM</code>, <code>INT</code>, <code>HUP</code> or <code>QUIT</code> sent to the launcher reaches the command first; a second request, or ten seconds, ends it for good. Killing the launcher ends the cell at once. Memory and CPU are not limited yet.</p>
+<p>Stopping: <code>TERM</code>, <code>INT</code>, <code>HUP</code> or <code>QUIT</code> sent to the launcher reaches the command first; a second request a quarter of a second or more after the first, or ten seconds, ends it for good. Killing the launcher ends the cell at once.</p>
 
 <h2 id="posture">Posture</h2>
 <p><code>rsandbox plan</code> reads the grants and says the most a cell could change:</p>
@@ -388,7 +388,7 @@ rsandbox --version</code></pre>
 <h2 id="requirements">Requirements</h2>
 <ul>
   <li>Linux with <strong>unprivileged user namespaces</strong>. Root is not needed and should not be used: a cell started by root would be root on its grants.</li>
-  <li><strong>Landlock</strong> (Linux 5.13+) for the second lock; without it the cell has one lock and says so. <code>--pids</code> needs 5.14. Network grants and <code>--reach</code> need Landlock ABI 6 (Linux 6.12).</li>
+  <li><strong>Landlock</strong> (Linux 5.13+) for the second lock; without it the cell has one lock and says so. <code>--pids</code> needs 5.14, and is refused to the host's root, whom the kernel does not hold to it; so is every built-in profile, as each limits processes. Network grants and <code>--reach</code> need Landlock ABI 6 (Linux 6.12).</li>
   <li><strong>Ubuntu 24.04 and later</strong> restrict user namespaces to programs with an AppArmor profile. <code>rsandbox doctor</code> detects this. rSandBox prints its own profile, which allows it user namespaces and confines nothing else: <code>rsandbox apparmor | sudo tee /etc/apparmor.d/rsandbox</code>, then <code>sudo apparmor_parser -r /etc/apparmor.d/rsandbox</code>. It attaches to the binary's real path; print it again after moving the binary. The command a cell runs gets none of the namespace's capabilities.</li>
   <li><strong>For <code>--memory</code> and <code>--cpus</code></strong>, cgroup v2 and a systemd user manager that is delegated the memory and cpu controllers (<code>rsandbox doctor</code> says whether it is; older systemd delegates cpu only with a drop-in, as for rootless Podman), or a cgroup this user owns and the launcher is alone in.</li>
   <li><strong>Inside Docker</strong>, <code>/proc</code> must not be masked (<code>--security-opt systempaths=unconfined</code>); <code>doctor</code> says so.</li>
@@ -445,7 +445,7 @@ rsandbox --version</code></pre>
 
 <footer>
   <div class="bar">
-    <span>rSandBox 0.2.0 · AGPL-3.0-or-later · for Linux only</span>
+    <span>rSandBox 0.2.1 · AGPL-3.0-or-later · for Linux only</span>
     <span><a href="./">Home</a> · <a href="https://github.com/rSandBox/rSandBox">Source</a> · <a href="https://github.com/rSandBox/rSandBox/security/advisories/new">Report a vulnerability</a></span>
   </div>
 </footer>
